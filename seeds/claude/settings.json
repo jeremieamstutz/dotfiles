@@ -1,0 +1,16 @@
+{
+  "model": "opus",
+  "enabledPlugins": {
+    "vercel@claude-plugins-official": true,
+    "posthog@anthropic-plugin-directory": true
+  },
+  "effortLevel": "high",
+  "skipWorkflowUsageWarning": true,
+  "theme": "auto",
+  "agentPushNotifEnabled": true,
+  "voiceEnabled": true,
+  "voice": {
+    "enabled": true,
+    "mode": "hold"
+  }
+}

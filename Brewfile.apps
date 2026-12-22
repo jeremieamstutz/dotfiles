@@ -1,0 +1,21 @@
+# Apps to choose from during setup. The text after # is the name shown in the list.
+# Use the app's name in /Applications, so setup can tell when it is already installed.
+cask "alt-tab" # AltTab
+cask "azure-cli" # Azure CLI
+mas "Azure VPN Client", id: 1553936137 # Azure VPN Client
+cask "chatgpt" # ChatGPT
+cask "codex" # Codex
+cask "ghostty" # Ghostty
+cask "google-chrome" # Google Chrome
+cask "granola" # Granola
+cask "microsoft-outlook" # Microsoft Outlook
+cask "microsoft-teams" # Microsoft Teams
+cask "microsoft-word" # Microsoft Word
+cask "notion" # Notion
+cask "orbstack" # OrbStack
+cask "spotify" # Spotify
+cask "stats" # Stats
+cask "tailscale-app" # Tailscale
+cask "telegram" # Telegram
+cask "visual-studio-code" # Visual Studio Code
+cask "yaak" # Yaak

@@ -1,0 +1,31 @@
+# Your name and email live in ~/.gitconfig.local, which git never sees.
+[include]
+	path = ~/.gitconfig.local
+[init]
+	defaultBranch = main
+[push]
+	autoSetupRemote = true
+[fetch]
+	prune = true
+[pull]
+	rebase = true
+[core]
+	pager = delta
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	navigate = true
+	light = true
+	syntax-theme = Catppuccin Latte
+[merge]
+	conflictStyle = zdiff3
+# Blocks commits that contain secrets, in every repo. A project's own hooks still run.
+[hook "gitleaks"]
+	event = pre-commit
+	command = ~/dotfiles/scripts/gitleaks-hook.sh
+[credential "https://github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
