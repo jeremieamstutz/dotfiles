@@ -63,3 +63,19 @@ for _plugin in zsh-autosuggestions zsh-syntax-highlighting; do
   [[ -r "$_file" ]] && source "$_file"
 done
 unset _plugin _file
+
+# Tab accepts the grey autosuggestion if there is one, otherwise completes as
+# usual. Shift-Tab always completes. The leading underscore matters: it stops
+# zsh-autosuggestions from wrapping the widget and clearing the suggestion first.
+_tab_accept_or_complete() {
+  if [[ -n "$POSTDISPLAY" ]] && (( $+widgets[autosuggest-accept] )); then
+    zle autosuggest-accept
+  elif (( $+widgets[fzf-completion] )); then
+    zle fzf-completion
+  else
+    zle expand-or-complete
+  fi
+}
+zle -N _tab_accept_or_complete
+bindkey '^I' _tab_accept_or_complete
+(( $+widgets[fzf-completion] )) && bindkey '^[[Z' fzf-completion || bindkey '^[[Z' expand-or-complete
