@@ -64,6 +64,37 @@ for _plugin in zsh-autosuggestions zsh-syntax-highlighting; do
 done
 unset _plugin _file
 
+# Grey suggestions are old commands from history. Skip a cd or pushd whose folder
+# doesn't exist from here, and suggest the next most recent match instead.
+_cd_target_missing() {
+  emulate -L zsh
+  local -a words=(${(z)1})
+  [[ $words[1] == (cd|pushd) && -n $words[2] ]] || return 1
+  local dir=$words[2] base
+  # Can't judge options, "cd -", variables, wildcards, or "cd && ..."
+  [[ $dir == ([-+]*|*[\$\`\*\?\[\(\<\>\|\&\;]*) ]] && return 1
+  [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
+  [[ $dir == '~'* ]] && return 1
+  dir=${(Q)dir}
+  [[ -d $dir ]] && return 1
+  if [[ $dir != (/|./|../)* ]]; then
+    for base in $cdpath; do [[ -d $base/$dir ]] && return 1; done
+  fi
+  return 0
+}
+_zsh_autosuggest_strategy_valid_history() {
+  emulate -L zsh
+  setopt EXTENDED_GLOB
+  local pattern="${1//(#m)[\\*?[\]<>()|^~#]/\\$MATCH}*" key
+  typeset -g suggestion=
+  for key in ${(kOn)history[(R)$pattern]}; do
+    _cd_target_missing "$history[$key]" && continue
+    suggestion=$history[$key]
+    return
+  done
+}
+ZSH_AUTOSUGGEST_STRATEGY=(valid_history)
+
 # Tab accepts the grey autosuggestion if there is one, otherwise completes as
 # usual. Shift-Tab always completes. The leading underscore matters: it stops
 # zsh-autosuggestions from wrapping the widget and clearing the suggestion first.
