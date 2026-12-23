@@ -30,7 +30,11 @@ Keys live in each Mac's Keychain, which iCloud doesn't sync. An encrypted copy i
 - `./setup.sh` asks for that passphrase on a new Mac. Sign in to iCloud first.
 - `./setup.sh secrets_restore` replaces the keys a Mac already has.
 
-To add a key, put its name in `SECRETS` in `setup.sh` and export it in `home/.zshrc`.
+To add or change a key, run `./setup.sh secret_add NAME`, then `./setup.sh secrets_save`. Keys to back up are marked with
+the kind `dotfiles` in the Keychain. If the shell needs one, export it in `home/.zshrc`.
+
+`RELEASE_SIGNING_KEY` signs the releases of my projects, so don't export it. If it is lost, installed copies can't update.
+
 There is no way back from a lost passphrase: save it in the Passwords app.
 
 ## Layout

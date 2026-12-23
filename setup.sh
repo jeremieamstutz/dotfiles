@@ -8,7 +8,7 @@ DOTFILES="$(cd "$(dirname "$0")" && pwd)"
 BACKUP="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
 STEPS="packages apps link node ai secrets ssh sudo macos dock"
 EXTRA_STEPS="secrets_save secrets_restore" # only run when you name them
-SECRETS="OPENAI_API_KEY"                   # names in the Keychain, separated by spaces
+SECRETS_KIND="dotfiles"                    # marks the keys to back up, as their Kind in the Keychain
 SECRETS_FILE="$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles/secrets.age"
 WARNINGS=()
 
@@ -112,36 +112,55 @@ keychain_get() { security find-generic-password -a "$USER" -s "$1" -w 2>/dev/nul
 # "security ... -w" with its own prompt: it cuts what you paste at 128 characters.
 keychain_set() {
   case "$2" in ''|*[[:space:]\"\'\\]*) warn "$1 is empty or has a space, quote or backslash in it: not saved"; return 1 ;; esac
-  printf 'add-generic-password -U -a "%s" -s "%s" -w "%s"\n' "$USER" "$1" "$2" | security -i >/dev/null 2>&1 || true
+  printf 'add-generic-password -U -a "%s" -s "%s" -D "%s" -w "%s"\n' "$USER" "$1" "$SECRETS_KIND" "$2" | security -i >/dev/null 2>&1 || true
   [ "$(keychain_get "$1")" = "$2" ] || { warn "$1 could not be saved to the Keychain"; return 1; }
   echo "  $1 is in the Keychain (${#2} characters)"
 }
 
+# The names of the keys marked for backup, separated by spaces. It reads no values.
+keychain_names() {
+  security dump-keychain 2>/dev/null | awk -v kind="$SECRETS_KIND" -v user="$USER" '
+    function value(line) { sub(/^[^=]*="/, "", line); sub(/"$/, "", line); return line }
+    function flush() { if (desc == kind && acct == user && svce != "") print svce; desc = acct = svce = "" }
+    /^keychain:/ { flush() }
+    /^    "desc"<blob>="/ { desc = value($0) }
+    /^    "acct"<blob>="/ { acct = value($0) }
+    /^    "svce"<blob>="/ { svce = value($0) }
+    END { flush() }' | sort -u | paste -sd ' ' -
+}
+
 need_age() { command -v age >/dev/null || brew install age; }
 
-# Fills in what this Mac's Keychain lacks, from the encrypted file in iCloud Drive or by hand
+# Fills this Mac's Keychain from the encrypted file in iCloud Drive, if it has no keys yet
 step_secrets() {
-  local name value missing=""
-  for name in $SECRETS; do
-    if keychain_get "$name" >/dev/null; then echo "  $name is already in the Keychain"; else missing+=" $name"; fi
-  done
-  [ -n "$missing" ] || return 0
+  local names
+  names="$(keychain_names)"
+  if [ -n "$names" ]; then echo "  already in the Keychain: $names"; return 0; fi
   if [ -e "$SECRETS_FILE" ]; then step_secrets_restore; return 0; fi
-  warn "No saved secrets in iCloud Drive. Sign in to iCloud, or run on your other Mac: ./setup.sh secrets_save"
-  for name in $missing; do
-    ask "Paste your $name now instead?" || continue
-    read -r -s -p "  $name: " value; echo
-    keychain_set "$name" "$value" || true
-  done
+  warn "No saved secrets in iCloud Drive. Sign in to iCloud and run ./setup.sh secrets, or add each key: ./setup.sh secret_add NAME"
+}
+
+# secret_add <name>: keeps a key in the Keychain, marked for backup. One already there can be marked as it is.
+secret_add() {
+  local value=""
+  [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "Usage: ./setup.sh secret_add NAME (letters, digits and _)"; exit 1; }
+  if keychain_get "$1" >/dev/null; then echo "  $1 is in the Keychain: press Enter to keep its value"; fi
+  read -r -s -p "  $1: " value; echo
+  [ -n "$value" ] || value="$(keychain_get "$1")" || true
+  keychain_set "$1" "$value" || exit 1
+  echo "  Back it up with: ./setup.sh secrets_save"
 }
 
 # Encrypts this Mac's secrets with a passphrase, into iCloud Drive
 step_secrets_save() {
-  local name value plain="" dir
+  local names name value plain="" dir
   dir="$(dirname "$SECRETS_FILE")"
   if [ ! -d "$(dirname "$dir")" ]; then warn "iCloud Drive is off on this Mac: nothing saved"; return 0; fi
-  for name in $SECRETS; do
-    value="$(keychain_get "$name")" || { warn "$name isn't in the Keychain: nothing saved"; return 0; }
+  names="$(keychain_names)"
+  if [ -z "$names" ]; then warn "No keys to save. Add one with: ./setup.sh secret_add NAME"; return 0; fi
+  echo "  to save: $names"
+  for name in $names; do
+    value="$(keychain_get "$name")" || { warn "$name could not be read from the Keychain: nothing saved"; return 0; }
     plain+="$name=$value"$'\n'
   done
   if [ -e "$SECRETS_FILE" ]; then ask "Replace the secrets saved in iCloud Drive with this Mac's?" || return 0; fi
@@ -149,7 +168,7 @@ step_secrets_save() {
   mkdir -p "$dir"
   if printf '%s' "$plain" | age -p -o "$SECRETS_FILE.new"; then
     mv "$SECRETS_FILE.new" "$SECRETS_FILE"
-    echo "  saved$(printf ' %s' $SECRETS) to iCloud Drive"
+    echo "  saved to iCloud Drive: $names"
   else
     rm -f "$SECRETS_FILE.new"
     warn "Nothing saved to iCloud Drive"
@@ -158,12 +177,13 @@ step_secrets_save() {
 
 # Puts the secrets saved in iCloud Drive in this Mac's Keychain, over those it has
 step_secrets_restore() {
-  local name value plain
+  local line plain
   if [ ! -e "$SECRETS_FILE" ]; then warn "No saved secrets in iCloud Drive yet: $SECRETS_FILE"; return 0; fi
   need_age
   plain="$(age -d "$SECRETS_FILE")" || { warn "Secrets not restored. Try again with: ./setup.sh secrets_restore"; return 0; }
-  while IFS='=' read -r name value; do
-    keychain_set "$name" "$value" || true
+  # Not split by read, which drops an = at the end of a value
+  while IFS= read -r line; do
+    keychain_set "${line%%=*}" "${line#*=}" || true
   done <<<"$plain"
 }
 
@@ -190,6 +210,8 @@ step_dock()  { "$DOTFILES/scripts/dock.sh"; }
 
 [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "This script is for Apple silicon Macs."; exit 1; }
 [ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
+
+if [ "${1:-}" = secret_add ]; then secret_add "${2:-}"; exit 0; fi
 
 # shellcheck disable=SC2086  # splitting into words is intended
 [ $# -gt 0 ] || set -- $STEPS
