@@ -6,6 +6,7 @@ adjust-cell-height = 15%
 window-padding-x = 12
 window-padding-y = 8
 window-padding-balance = true
+window-padding-color = extend
 macos-titlebar-style = tabs
 cursor-style = bar
 
